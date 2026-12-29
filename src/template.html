@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The 1,342 foods in the Thrifty Food Plan</title>
+<meta name="description" content="Every food in the USDA Thrifty Food Plan, 2021, for a family of four, sized by its weekly cost at May 2026 prices.">
+<style>
+/* ==== d4tp_chart.css (pasted from ~/.claude/d4tp-process; do not edit here) ==== */
+/*__D4CSS__*/
+/* ==== this page ==== */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #fff; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
+.chartbox { position: relative; }
+svg.chart { display: block; width: 100%; }
+.split { margin: 0; font-size: 15px; color: var(--d4-text-muted); display: flex; flex-wrap: wrap; gap: 2px 20px; }
+.split b { font-weight: 600; }
+.split .buy b { color: var(--d4-s1-text); }
+.split .frac b { color: var(--d4-s2-text); }
+.d4-tooltip .big { font-weight: 700; }
+.d4-footer { border-top: 1px solid var(--d4-grid); padding-top: 6px; }
+.page-only { display: none; }
+html:not(.embed) .page-only { display: block; }
+.caption { margin: 2px 0 0; font-size: 14px; font-style: italic; color: var(--d4-text-muted); }
+.tblwrap { max-height: 420px; overflow: auto; border: 1px solid var(--d4-grid); }
+html.embed, html.embed body { height: 100%; overflow: hidden; }
+html.embed .wrap { height: 100%; max-width: none; gap: 8px; }
+html.embed .chartbox { flex: 1 1 auto; min-height: 0; }
+html.embed svg.chart { height: 100%; }
+@container (max-width: 599px) { .wrap { padding: 16px; } .split { font-size: 14px; } }
+</style>
+</head>
+<body>
+<div class="wrap d4-viz" id="wrap">
+  <header class="page-only">
+    <p class="d4-kicker">The 1,342 foods in the Thrifty Food Plan</p>
+    <p class="caption">Each circle is one food, sized by its weekly cost for a family of four at May 2026 prices.</p>
+  </header>
+  <div class="d4-controls">
+    <div class="d4-seg" role="radiogroup" aria-label="Foods to show">
+      <label><input type="radio" name="show" value="all" checked>All foods</label><label><input type="radio" name="show" value="buy">Groceries</label><label><input type="radio" name="show" value="fractions">Fractions</label>
+    </div>
+    <select class="d4-menu" id="group" aria-label="Food group"></select>
+  </div>
+  <p class="split" id="split" aria-live="polite"></p>
+  <div class="chartbox" id="chartbox">
+    <svg class="chart" id="chart" role="img" tabindex="0" aria-labelledby="chart-desc"></svg>
+    <p id="chart-desc" hidden></p>
+    <div class="d4-tooltip" id="tip" role="status" aria-live="polite"></div>
+  </div>
+  <p class="d4-footer" id="footer">
+    <span>Built by <b>Data 4 The People</b>. Sources: USDA, BLS. Prices as of May 2026.</span>
+    <button class="d4-disclose" id="notes-btn" aria-expanded="false" aria-controls="notes">Notes and disclaimers</button>
+  </p>
+  <div class="d4-notes" id="notes" hidden>
+    <p><strong>What this is.</strong> The Thrifty Food Plan is the USDA grocery basket that sets the maximum SNAP benefit. Each circle is one food in
+    the plan for a family of four. The area of the circle is the food's cost per week. Where a circle sits in the cart has no meaning.</p>
+    <p><strong>Groceries and fractions.</strong> A food counts as a grocery if the plan calls for at least 2 ounces a week, and as a fraction if
+    it calls for less. The 2-ounce line is our choice. With a line at 1 ounce, groceries are __S1__% of the cost. At 2 ounces they are __S2__%, and at 3 ounces __S3__%.</p>
+    <p><strong>Prices.</strong> The USDA priced the basket in June 2021, at $__T21__ a week. We moved each food's cost to May 2026 with a Consumer Price
+    Index for a similar food, which brings the total to $__T26__. These are our estimates, not prices published by the USDA. The amounts of food are unchanged from 2021.</p>
+    <p><strong>Very small amounts.</strong> __NCENT__ of the foods cost less than half a cent a week. They are drawn as tiny dots.</p>
+    <p><strong>Sources.</strong> USDA Thrifty Food Plan, 2021, Disaggregated Market Basket. Bureau of Labor Statistics (BLS), Consumer Price
+    Index, U.S. city average, not seasonally adjusted.</p>
+    <p>With the chart selected, the arrow keys move through the foods from the highest cost to the lowest.</p>
+  </div>
+  <div class="page-only">
+    <details><summary>Show the foods as a table</summary><div class="tblwrap"><table id="table"></table></div></details>
+  </div>
+</div>
+<script>
+const FOODS = __DATA__;
+(function () {
+  'use strict';
+  const framed = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+  if (framed) document.documentElement.classList.add('embed');
+  const $ = id => document.getElementById(id), wrap = $('wrap'), box = $('chartbox'), svg = $('chart'), tip = $('tip');
+  const el = (n, a, p) => { const e = document.createElementNS('http://www.w3.org/2000/svg', n); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), num = v => v.toLocaleString('en-US'), usd = v => '$' + v.toFixed(2);
+  const foods = FOODS.map(([name, group, oz, cost, x, y, r]) => ({ name, group, oz, cost, x, y, r, buy: oz >= 2 })), total = foods.reduce((a, d) => a + d.cost, 0);
+  const GROUPS = ['Fruits', 'Vegetables', 'Protein', 'Dairy', 'Grains', 'Other'], q = new URLSearchParams(location.search);
+  const state = { show: ['buy', 'fractions'].includes(q.get('show')) ? q.get('show') : 'all', group: GROUPS.find(g => g.toLowerCase() === (q.get('group') || '').toLowerCase()) || 'all' };
+  const sum = rows => rows.reduce((a, d) => a + d.cost, 0), inGroup = d => state.group === 'all' || d.group === state.group;
+  const on = d => inGroup(d) && (state.show === 'all' || d.buy === (state.show === 'buy'));
+  const money = v => v < .005 ? 'Less than 1 cent' : v < .995 ? Math.max(1, Math.round(v * 100)) + (Math.round(v * 100) <= 1 ? ' cent' : ' cents') : usd(v);
+  const ounces = v => v < .005 ? 'less than 0.01 ounces' : (v < 10 ? v.toFixed(2) : v.toFixed(1)) + ' ounces';
+
+  // the cart, in the units of the circle positions
+  const V = { x: 178, y: 208, w: 556, h: 514 }; let at = null, scale = 1, off = [0, 0];
+  const cart = el('g', { fill: 'none', stroke: '#8a939d', 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+  const spots = el('g', {}, svg), ring = el('circle', { fill: 'none', style: 'stroke:var(--d4-text);display:none', 'stroke-width': 2, 'pointer-events': 'none', 'vector-effect': 'non-scaling-stroke' }, svg);
+  el('path', { d: 'M188 242L198 266Q206 300 250 300H720L600 590H280L250 300M310 590L335 672H560L580 590' }, cart);
+  for (const x of [335, 560]) { el('circle', { cx: x, cy: 694, r: 21 }, cart); el('circle', { cx: x, cy: 694, r: 4 }, cart); }
+  foods.forEach(d => { d.el = el('circle', { cx: d.x, cy: d.y, r: d.r, style: `fill:var(--d4-s${d.buy ? 1 : 2})` }, spots); });
+  svg.setAttribute('viewBox', `${V.x} ${V.y} ${V.w} ${V.h}`);
+
+  function fit() {
+    const W = box.clientWidth, H = framed ? Math.max(200, box.clientHeight) : Math.round(Math.min(640, W * V.h / V.w));
+    svg.setAttribute('width', W); svg.setAttribute('height', H); scale = Math.min(W / V.w, H / V.h); off = [(W - V.w * scale) / 2, (H - V.h * scale) / 2];
+    if (at) show(at);
+  }
+  function apply() {
+    foods.forEach(d => d.el.setAttribute('fill-opacity', on(d) ? (d.buy ? .85 : .75) : .07));
+    const rows = foods.filter(inGroup), t = sum(rows), part = (buy, label, cls) => { const r = rows.filter(d => d.buy === buy); return `<span class="${cls}"><b>${num(r.length)} ${label}</b>, ${Math.round(100 * sum(r) / t)}% of cost</span>`; };
+    const all = state.group === 'all' ? `${usd(total)} a week` : `${state.group}: ${usd(t)} of ${usd(total)} a week`;
+    $('split').innerHTML = (state.show !== 'fractions' ? part(true, 'groceries, 2 ounces a week or more', 'buy') : '') + (state.show !== 'buy' ? part(false, 'fractions, under 2 ounces', 'frac') : '') + `<span>${all}</span>`;
+    if (at && !on(at)) hide(); history.replaceState && !framed && history.replaceState(null, '', location.pathname + (state.show + state.group === 'allall' ? '' : `?show=${state.show}&group=${state.group}`));
+  }
+  function show(d) {
+    at = d; ring.style.display = ''; ring.setAttribute('cx', d.x); ring.setAttribute('cy', d.y); ring.setAttribute('r', Math.max(d.r, 3) + 2);
+    tip.innerHTML = `<b>${esc(d.name)}</b><div><span class="big">${money(d.cost)}</span> a week</div><div>${ounces(d.oz)} a week for a family of four</div><div class="d4-note">${d.buy ? 'Grocery' : 'Fraction'}, ${d.group === 'Other' ? 'other foods' : d.group.toLowerCase()}</div>`;
+    tip.classList.add('on'); const W = box.clientWidth, H = box.clientHeight, w = tip.offsetWidth, h = tip.offsetHeight, X = off[0] + (d.x - V.x) * scale, Y = off[1] + (d.y - V.y) * scale, R = d.r * scale;
+    let L = X + R + 12, T = Y - h / 2; if (L + w > W - 2) L = X - R - w - 12;
+    if (L < 2) { L = Math.max(2, Math.min(X - w / 2, W - w - 2)); T = Y - R - h - 12 > 2 ? Y - R - h - 12 : Y + R + 12; }
+    tip.style.left = L + 'px'; tip.style.top = Math.max(2, Math.min(T, H - h - 2)) + 'px';
+  }
+  function hide() { at = null; tip.classList.remove('on'); ring.style.display = 'none'; }
+  function point(e) {
+    const b = svg.getBoundingClientRect(), x = V.x + (e.clientX - b.left - off[0]) / scale, y = V.y + (e.clientY - b.top - off[1]) / scale; let best = (e.pointerType === 'mouse' ? 5 : 14) / scale, hit = null;
+    for (const d of foods) if (on(d)) { const g = Math.hypot(d.x - x, d.y - y) - d.r; if (g < best) { best = g; hit = d; } }
+    hit ? show(hit) : hide();
+  }
+  svg.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') point(e); });
+  svg.addEventListener('pointerdown', point);
+  svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+  document.addEventListener('pointerdown', e => { if (!svg.contains(e.target)) hide(); });
+  svg.addEventListener('blur', hide);
+  svg.addEventListener('keydown', e => {
+    const rows = foods.filter(on).sort((a, b) => b.cost - a.cost), n = rows.length, i = rows.indexOf(at), k = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i < 0 ? n - 1 : i - 1, ArrowUp: i < 0 ? n - 1 : i - 1, Home: 0, End: n - 1 }[e.key];
+    if (k === undefined) { if (e.key === 'Escape') hide(); return; } e.preventDefault(); show(rows[Math.max(0, Math.min(n - 1, k))]);
+  });
+  const menu = $('group'); menu.innerHTML = '<option value="all">All food groups</option>' + GROUPS.map(g => `<option value="${g}">${g === 'Other' ? 'Other foods' : g}</option>`).join(''); menu.value = state.group;
+  menu.addEventListener('change', () => { state.group = menu.value; apply(); fit(); });
+  document.querySelectorAll('input[name=show]').forEach(i => { i.checked = i.value === state.show; i.addEventListener('change', () => { state.show = i.value; apply(); fit(); }); });
+  const buy = foods.filter(d => d.buy), top = [...foods].sort((a, b) => b.cost - a.cost);
+  $('chart-desc').textContent = `A grocery cart filled with ${num(foods.length)} circles, one for each food in the Thrifty Food Plan, sized by weekly cost. ${buy.length} foods at 2 ounces a week or more make up ${Math.round(100 * sum(buy) / total)}% of the ${usd(total)} weekly cost. ` +
+    `The other ${num(foods.length - buy.length)} foods make up ${Math.round(100 - 100 * sum(buy) / total)}%. The food with the highest cost is ${top[0].name.toLowerCase()}, at ${usd(top[0].cost)} a week. Arrow keys move through the foods.`;
+  if (!framed) $('table').innerHTML = '<thead><tr><th>Food</th><th>Food group</th><th>Ounces a week</th><th>Cost a week, May 2026</th></tr></thead><tbody>' + top.map(d => `<tr><td>${esc(d.name)}</td><td>${d.group}</td><td>${d.oz.toFixed(2)}</td><td>${d.cost < .005 ? 'under $0.01' : usd(d.cost)}</td></tr>`).join('') + '</tbody>';
+  const btn = $('notes-btn'), notes = $('notes');
+  function setNotes(open) { btn.setAttribute('aria-expanded', String(open)); notes.hidden = !open; if (open && framed) { notes.style.setProperty('--d4-notes-bottom', Math.ceil(wrap.getBoundingClientRect().bottom - $('footer').getBoundingClientRect().top + 4) + 'px'); notes.scrollTop = 0; } }
+  btn.addEventListener('click', () => { hide(); setNotes(notes.hidden); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !notes.hidden) { setNotes(false); btn.focus(); } });
+  apply(); fit(); let raf = 0; new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); }).observe(framed ? box : wrap);
+})();
+</script>
+</body>
+</html>
